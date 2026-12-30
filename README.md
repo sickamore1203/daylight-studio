@@ -14,7 +14,7 @@ Run locally without sign-in: `npx http-server public`. Test the sign-in rules: `
 | Name | Value |
 |---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From the Google Cloud OAuth client (type: Web application) |
-| `SESSION_SECRET` | `openssl rand -hex 32` |
+| `SESSION_SECRET` | Optional, 32+ random characters. Without it, the Google client secret signs sessions |
 | `ALLOWED_DOMAIN` | Optional, default `daylight.ai` |
 | `ALLOWED_EMAILS` | Optional, comma-separated exceptions |
 

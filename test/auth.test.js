@@ -17,6 +17,10 @@ const ok = { email: 'Ana@daylight.ai', hd: 'daylight.ai' };
 test.beforeEach(env);
 
 test('locked when settings are missing', async () => { delete process.env.GOOGLE_CLIENT_ID; assert.equal((await get('/')).status, 503); env(); process.env.SESSION_SECRET = 'short'; assert.equal((await get('/')).status, 503); });
+test('works without a separate session secret, and a new client secret signs everyone out', async () => {
+  delete process.env.SESSION_SECRET; const c = cookies(await signIn(ok)); assert.equal(await get('/', c), undefined);
+  process.env.GOOGLE_CLIENT_SECRET = 'rotated'; assert.equal((await get('/', c)).status, 401);
+});
 test('signed-out visitors get no page and no files', async () => { assert.equal((await get('/')).status, 401); for (const p of ['/app.css', '/js/app.js', '/assets/fonts/apris-regular.otf', '/index.html', '/auth/me']) assert.equal((await get(p, '', '*/*')).status, 401); });
 test('a Workspace account gets in, stays in, and can sign out', async () => {
   const r = await signIn(ok); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/');

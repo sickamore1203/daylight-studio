@@ -3,7 +3,7 @@
 //
 // Environment variables:
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   from the Google Cloud OAuth client
-//   SESSION_SECRET                           32+ random characters, signs the session cookie
+//   SESSION_SECRET                           optional, 32+ random characters that sign the session cookie; defaults to a key based on the client secret
 //   ALLOWED_DOMAIN                           optional, default daylight.ai
 //   ALLOWED_EMAILS                           optional, comma-separated exceptions (e.g. an outside designer)
 const enc = new TextEncoder(), DAY = 86400;
@@ -38,10 +38,10 @@ export function allowed(claims, domain, extra) {
 
 export default async function middleware(req) {
   const url = new URL(req.url), env = process.env;
-  const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret, SESSION_SECRET: key } = env;
+  const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret } = env, key = env.SESSION_SECRET || 'daylight-studio-session:' + secret;
   const domain = (env.ALLOWED_DOMAIN || 'daylight.ai').trim().toLowerCase();
   const extra = (env.ALLOWED_EMAILS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-  if (!id || !secret || !key || key.length < 32) return page(503, 'Sign-in is not set up yet', 'The site stays locked until its Google sign-in settings are added.', false);
+  if (!id || !secret || key.length < 32) return page(503, 'Sign-in is not set up yet', 'The site stays locked until its Google sign-in settings are added.', false);
   const callback = url.origin + '/auth/callback';
 
   if (url.pathname === '/auth/login') {
