@@ -49,5 +49,12 @@ function page(status, { title = 'Daylight Studio', text = 'Enter the team passwo
 main{background:#fbf6dd;padding:40px;border-radius:16px;width:min(100%,420px)}h1{font-size:28px;line-height:1.15;margin:0 0 10px}p{margin:0}form{margin-top:28px}label{display:block;font-weight:600;margin-bottom:6px}
 input,button{width:100%;font:inherit;border-radius:10px;padding:13px 14px}input{border:1px solid #8c8374;background:#fffefa;color:inherit}button{margin-top:12px;border:0;background:#1d1a1b;color:#fffefa;font-weight:600;cursor:pointer}
 :focus-visible{outline:3px solid #c61b48;outline-offset:2px}.err{color:#a8133a;margin-top:8px}
-</style></head><body><main><h1>${title}</h1><p>${text}</p>${form ? `<form method="post" action="/auth/login"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="err"' : ''}>${error ? `<p class="err" id="err" role="alert">${error}</p>` : ''}<button>Enter</button></form>` : ''}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
+.field{position:relative}.field input{padding-right:76px}.field button{position:absolute;top:4px;right:4px;bottom:4px;width:64px;margin:0;padding:0;border-radius:7px;background:none;color:#1d1a1b;font-size:14px}.field button:hover{background:#f1ead0}input::-ms-reveal{display:none}[hidden]{display:none}
+</style></head><body><main><h1>${title}</h1><p>${text}</p>${form ? `<form method="post" action="/auth/login"><label for="password">Password</label><div class="field"><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="err"' : ''}><button type="button" id="reveal" aria-controls="password" aria-label="Show password" hidden>Show</button></div>${error ? `<p class="err" id="err" role="alert">${error}</p>` : ''}<button>Enter</button></form><script>
+const box = document.getElementById('password'), reveal = document.getElementById('reveal');
+const show = on => { box.type = on ? 'text' : 'password'; reveal.textContent = on ? 'Hide' : 'Show'; reveal.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); };
+reveal.hidden = false;
+reveal.onclick = () => { const at = box.selectionStart; show(box.type === 'password'); box.focus(); box.setSelectionRange(at, at); };
+box.form.onsubmit = () => show(false); // so the browser treats it as a password, not as text to remember
+</script>` : ''}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
 }
