@@ -24,7 +24,7 @@ const go = (value, age) => new Response(null, { status: 303, headers: { location
 
 export default async function middleware(req) {
   const { pathname } = new URL(req.url), password = (process.env.SITE_PASSWORD || '').trim();
-  if (password.length < MIN) return page(503, { title: 'Not set up yet', text: `The site stays locked until SITE_PASSWORD is set to at least ${MIN} characters.` });
+  if (password.length < MIN) return page(503, { title: 'Not set up yet', text: password ? `SITE_PASSWORD is too short. Use at least ${MIN} characters, then redeploy.` : 'SITE_PASSWORD is missing from this deployment. Add it, then redeploy.' });
 
   if (pathname === '/auth/login' && req.method === 'POST') {
     let typed = ''; try { typed = String((await req.formData()).get('password') || '').trim(); } catch (e) {}
