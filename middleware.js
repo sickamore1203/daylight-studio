@@ -41,7 +41,7 @@ export default async function middleware(req) {
   const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret } = env, key = env.SESSION_SECRET || 'daylight-studio-session:' + secret;
   const domain = (env.ALLOWED_DOMAIN || 'daylight.ai').trim().toLowerCase();
   const extra = (env.ALLOWED_EMAILS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-  if (!id || !secret || key.length < 32) return page(503, 'Sign-in is not set up yet', 'The site stays locked until its Google sign-in settings are added.', false);
+  if (!id || !secret || (env.SESSION_SECRET && env.SESSION_SECRET.length < 32)) return page(503, 'Sign-in is not set up yet', 'The site stays locked until its Google sign-in settings are added.', false);
   const callback = url.origin + '/auth/callback';
 
   if (url.pathname === '/auth/login') {
