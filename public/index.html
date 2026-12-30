@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daylight Studio</title>
+<meta name="claude:search" content="One workspace for three Daylight image makers: blog covers, emerging threat posts and open role posts. Pick a tool and its layout or illustration on the left, see the image live in the middle, and edit the text, paper colour and position on the right. Finished designs collect in a strip under the preview and export one at a time as PNG or all together as a ZIP.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side left" aria-label="Tools and content">
+    <header class="brand"><b>Daylight Studio</b></header>
+    <nav id="nav" aria-label="Tools"></nav>
+    <div class="panel" id="left"></div>
+    <footer class="who" id="who" hidden><span id="email"></span><a href="/auth/logout">Sign out</a></footer>
+  </aside>
+
+  <main class="stage">
+    <header class="top">
+      <h1 id="name"></h1><span id="size"></span>
+      <button type="button" class="btn small" id="undo" title="Undo (Ctrl or ⌘ + Z)" disabled>Undo</button>
+      <button type="button" class="btn small" id="redo" title="Redo (Ctrl or ⌘ + Shift + Z)" disabled>Redo</button>
+    </header>
+    <div class="fit"><div class="frame" id="frame"><canvas id="cv"></canvas><div class="drop">Drop image to upload</div><p class="wait" id="wait">Loading…</p></div></div>
+    <p class="tip" id="tip"></p>
+    <section class="tray" aria-label="Saved designs">
+      <header><h2>Saved designs <span id="count"></span></h2><button type="button" class="btn small" id="clear">Clear all</button><button type="button" class="btn small" id="exportAll">Export all</button></header>
+      <div class="strip" id="strip"></div>
+      <p class="hint" id="empty">Save a design and it appears here. Mix covers and posts, then export them all at once.</p>
+    </section>
+  </main>
+
+  <aside class="side right" aria-label="Edit and export">
+    <div class="panel" id="right"></div>
+    <footer class="actions">
+      <p class="note" id="note" role="status"></p>
+      <p class="msg" id="msg" role="status"></p>
+      <div class="editing" id="editing" hidden><span>Editing design <b id="editNum"></b></span><button type="button" class="btn small" id="stop">Stop editing</button></div>
+      <div class="sizes" id="sizes" role="group" aria-label="Export size"></div>
+      <button type="button" class="btn pri" id="saveExp"></button>
+      <div class="two"><button type="button" class="btn" id="save"></button><button type="button" class="btn" id="saveNew" hidden>Save as new</button></div>
+    </footer>
+  </aside>
+</div>
+
+<dialog id="dlg"><p>Right-click the image and choose “Save image as…”, or long-press on mobile.</p><img alt="Exported design"><button type="button" class="btn">Close</button></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
