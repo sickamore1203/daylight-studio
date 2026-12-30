@@ -11,6 +11,6 @@ Run locally without the password: `npx http-server public`. Test the password ru
 
 ## Password
 
-Set `SITE_PASSWORD` (at least 12 characters) in Vercel → Settings → Environment Variables, then redeploy. The browser remembers it for 30 days. Changing it and redeploying signs everyone out.
+Set `SITE_PASSWORD` (at least 8 characters) in Vercel → Settings → Environment Variables, then redeploy. The browser remembers it for 30 days. Changing it and redeploying signs everyone out.
 
 Apris and Onsite Extended are trial fonts. They need full licences before wider release.

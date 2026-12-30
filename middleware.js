@@ -1,8 +1,8 @@
 // Runs on Vercel before every request, static files included. Nothing is served until the shared password is entered.
 //
 // Environment variable:
-//   SITE_PASSWORD   the shared password, at least 12 characters. Changing it signs everyone out.
-const enc = new TextEncoder(), TTL = 30 * 86400, MIN = 12;
+//   SITE_PASSWORD   the shared password, at least 8 characters. Changing it signs everyone out.
+const enc = new TextEncoder(), TTL = 30 * 86400, MIN = 8;
 const SESSION = '__Host-session';
 
 const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
