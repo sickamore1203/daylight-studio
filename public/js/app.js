@@ -167,9 +167,9 @@ $('exportAll').addEventListener('click', job(async () => {
   } finally { strip(); }
 }));
 
-/* ---------- undo buttons, signed-in user, start ---------- */
+/* ---------- undo buttons, sign-out link, start ---------- */
 $('undo').addEventListener('click', () => travel(undo, redo)); $('redo').addEventListener('click', () => travel(redo, undo));
 addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /^(text|search|textarea)$/.test(e.target.type || '')) return; e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); });
 addEventListener('resize', draw);
-if (!window.claude) fetch('/auth/me').then(r => r.ok ? r.json() : null).then(u => { if (u && u.email) { $('email').textContent = u.email; $('who').hidden = false; } }).catch(() => {});
+if (!window.claude) fetch('/auth/me').then(r => r.ok ? r.json() : null).then(u => { $('who').hidden = !(u && u.signedIn); }).catch(() => {});
 open(tool);

@@ -1,85 +1,53 @@
-// Runs on Vercel before every request, static files included. Nothing is served without a valid session.
-// Sign-in is Google OpenID Connect, limited to the company's Google Workspace domain.
+// Runs on Vercel before every request, static files included. Nothing is served until the shared password is entered.
 //
-// Environment variables:
-//   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   from the Google Cloud OAuth client
-//   SESSION_SECRET                           optional, 32+ random characters that sign the session cookie; defaults to a key based on the client secret
-//   ALLOWED_DOMAIN                           optional, default daylight.ai
-//   ALLOWED_EMAILS                           optional, comma-separated exceptions (e.g. an outside designer)
-const enc = new TextEncoder(), DAY = 86400;
-const SESSION = '__Host-session', FLOW = '__Host-flow';
+// Environment variable:
+//   SITE_PASSWORD   the shared password, at least 12 characters. Changing it signs everyone out.
+const enc = new TextEncoder(), TTL = 30 * 86400, MIN = 12;
+const SESSION = '__Host-session';
 
 const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-const random = () => b64(crypto.getRandomValues(new Uint8Array(24)));
 const hmac = secret => crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 const now = () => Math.floor(Date.now() / 1000);
 
-// Signed value: payload.signature. `use` keeps a sign-in cookie from ever passing as a session cookie.
-async function seal(secret, use, data, ttl) { const p = b64(enc.encode(JSON.stringify({ ...data, use, exp: now() + ttl }))); return p + '.' + b64(await crypto.subtle.sign('HMAC', await hmac(secret), enc.encode(p))); }
-async function unseal(secret, use, value) {
-  try {
-    const [p, sig] = value.split('.');
-    if (!await crypto.subtle.verify('HMAC', await hmac(secret), unb64(sig), enc.encode(p))) return null;
-    const d = JSON.parse(new TextDecoder().decode(unb64(p))); return d.use === use && d.exp > now() ? d : null;
-  } catch (e) { return null; }
+// The session cookie is an expiry time signed with a key made from the password
+const keyOf = password => hmac('daylight-studio-session:' + password);
+async function seal(password) { const p = String(now() + TTL); return p + '.' + b64(await crypto.subtle.sign('HMAC', await keyOf(password), enc.encode(p))); }
+async function valid(password, value) {
+  try { const [p, sig] = value.split('.'); return await crypto.subtle.verify('HMAC', await keyOf(password), unb64(sig), enc.encode(p)) && +p > now(); } catch (e) { return false; }
 }
-const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
-const setCookie = (name, v, age) => `${name}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
-const go = (to, cookies = []) => { const h = new Headers({ location: to, 'cache-control': 'no-store' }); cookies.forEach(c => h.append('set-cookie', c)); return new Response(null, { status: 302, headers: h }); };
+// Compares signatures, not the text, so timing reveals nothing about the password
+async function same(a, b) { const k = await hmac('compare'); return crypto.subtle.verify('HMAC', k, await crypto.subtle.sign('HMAC', k, enc.encode(a)), enc.encode(b)); }
 
-export function allowed(claims, domain, extra) {
-  const email = String(claims.email || '').toLowerCase();
-  if (claims.email_verified !== true) return false;
-  // `hd` is set only for accounts the Workspace itself manages, so a personal Google account registered with a company address does not pass.
-  if (String(claims.hd || '').toLowerCase() === domain && email.endsWith('@' + domain)) return true;
-  return extra.includes(email) && (!!claims.hd || email.endsWith('@gmail.com'));
-}
+const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
+const go = (value, age) => new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store', 'set-cookie': `${SESSION}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}` } });
 
 export default async function middleware(req) {
-  const url = new URL(req.url), env = process.env;
-  const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret } = env, key = env.SESSION_SECRET || 'daylight-studio-session:' + secret;
-  const domain = (env.ALLOWED_DOMAIN || 'daylight.ai').trim().toLowerCase();
-  const extra = (env.ALLOWED_EMAILS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-  if (!id || !secret || (env.SESSION_SECRET && env.SESSION_SECRET.length < 32)) return page(503, 'Sign-in is not set up yet', 'The site stays locked until its Google sign-in settings are added.', false);
-  const callback = url.origin + '/auth/callback';
+  const { pathname } = new URL(req.url), password = (process.env.SITE_PASSWORD || '').trim();
+  if (password.length < MIN) return page(503, { title: 'Not set up yet', text: `The site stays locked until SITE_PASSWORD is set to at least ${MIN} characters.` });
 
-  if (url.pathname === '/auth/login') {
-    const state = random(), nonce = random();
-    const to = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    to.search = new URLSearchParams({ client_id: id, redirect_uri: callback, response_type: 'code', scope: 'openid email', state, nonce, prompt: 'select_account', ...(extra.length ? {} : { hd: domain }) });
-    return go(to.href, [setCookie(FLOW, await seal(key, 'flow', { state, nonce }, 600), 600)]);
+  if (pathname === '/auth/login' && req.method === 'POST') {
+    let typed = ''; try { typed = String((await req.formData()).get('password') || '').trim(); } catch (e) {}
+    if (await same(password, typed)) return go(await seal(password), TTL);
+    await new Promise(r => setTimeout(r, 800)); // slows down guessing
+    return page(401, { form: true, error: 'That password is not right. Please try again.' });
   }
-  if (url.pathname === '/auth/callback') {
-    const flow = await unseal(key, 'flow', cookieOf(req, FLOW)), code = url.searchParams.get('code');
-    if (!flow || !code || url.searchParams.get('state') !== flow.state) return page(400, 'Sign-in did not finish', 'The sign-in expired or was cancelled. Please try again.');
-    let claims;
-    try {
-      const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ code, client_id: id, client_secret: secret, redirect_uri: callback, grant_type: 'authorization_code' }) });
-      if (!r.ok) throw new Error('token exchange ' + r.status);
-      // The ID token comes straight from Google over TLS, so its claims can be read without checking the signature (OIDC Core 3.1.3.7).
-      claims = JSON.parse(new TextDecoder().decode(unb64((await r.json()).id_token.split('.')[1])));
-      if (!['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss) || claims.aud !== id || !(claims.exp > now()) || claims.nonce !== flow.nonce) throw new Error('bad token');
-    } catch (e) { console.error('sign-in failed:', e.message); return page(502, 'Sign-in did not finish', 'Google did not confirm the sign-in. Please try again.'); }
-    if (!allowed(claims, domain, extra)) return page(403, 'This account does not have access', `Daylight Studio is only open to @${domain} accounts. Try again with your work account.`);
-    return go('/', [setCookie(SESSION, await seal(key, 'session', { email: claims.email.toLowerCase(), hd: claims.hd || '' }, DAY), DAY), setCookie(FLOW, '', 0)]);
-  }
-  if (url.pathname === '/auth/logout') return go('/', [setCookie(SESSION, '', 0)]);
+  if (pathname === '/auth/logout') return go('', 0);
 
-  const s = await unseal(key, 'session', cookieOf(req, SESSION));
-  // Checked again on every request, so removing an address or changing the domain takes effect at once
-  if (s && allowed({ ...s, email_verified: true }, domain, extra)) {
-    if (url.pathname === '/auth/me') return Response.json({ email: s.email }, { headers: { 'cache-control': 'no-store' } });
-    return; // signed in: continue to the site
+  if (await valid(password, cookieOf(req, SESSION))) {
+    if (pathname === '/auth/login') return go(await seal(password), TTL);
+    if (pathname === '/auth/me') return Response.json({ signedIn: true }, { headers: { 'cache-control': 'no-store' } });
+    return; // password entered: continue to the site
   }
-  if ((req.headers.get('accept') || '').includes('text/html')) return page(401, 'Daylight Studio', `Sign in with your @${domain} Google account to make covers and posts.`);
-  return new Response('Sign in required', { status: 401, headers: { 'cache-control': 'no-store' } });
+  if ((req.headers.get('accept') || '').includes('text/html')) return page(401, { form: true });
+  return new Response('Password required', { status: 401, headers: { 'cache-control': 'no-store' } });
 }
 
-const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function page(status, title, text, button = true) {
+function page(status, { title = 'Daylight Studio', text = 'Enter the team password to make covers and posts.', form, error }) {
   return new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Daylight Studio</title><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#ff3263;color:#1d1a1b;font:16px/1.5 system-ui,sans-serif}
-main{background:#fbf6dd;padding:40px;border-radius:16px;width:min(100%,420px)}h1{font-size:28px;line-height:1.15;margin:0 0 10px}p{margin:0}a{display:block;margin-top:28px;background:#1d1a1b;color:#fffefa;text-align:center;text-decoration:none;font-weight:600;padding:14px;border-radius:10px}a:focus-visible{outline:3px solid #c61b48;outline-offset:3px}
-</style></head><body><main><h1>${esc(title)}</h1><p>${esc(text)}</p>${button ? '<a href="/auth/login">Continue with Google</a>' : ''}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
+main{background:#fbf6dd;padding:40px;border-radius:16px;width:min(100%,420px)}h1{font-size:28px;line-height:1.15;margin:0 0 10px}p{margin:0}form{margin-top:28px}label{display:block;font-weight:600;margin-bottom:6px}
+input,button{width:100%;font:inherit;border-radius:10px;padding:13px 14px}input{border:1px solid #8c8374;background:#fffefa;color:inherit}button{margin-top:12px;border:0;background:#1d1a1b;color:#fffefa;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid #c61b48;outline-offset:2px}.err{color:#a8133a;margin-top:8px}
+</style></head><body><main><h1>${title}</h1><p>${text}</p>${form ? `<form method="post" action="/auth/login"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="err"' : ''}>${error ? `<p class="err" id="err" role="alert">${error}</p>` : ''}<button>Enter</button></form>` : ''}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
 }
